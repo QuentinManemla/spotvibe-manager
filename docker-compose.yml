@@ -1,0 +1,9 @@
+services:
+  scraper:
+    build: .
+    network_mode: host
+    env_file: .env
+    volumes:
+      - .:/app
+    # Default runs Streamlit dashboard on port 8501
+    # For CLI: docker compose run scraper python main.py --category all
