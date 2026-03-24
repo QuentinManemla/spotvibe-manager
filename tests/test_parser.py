@@ -5,17 +5,31 @@ LISTING_HTML = """
 <html><body>
 <a href="/event-one-123">Event One</a>
 <a href="/event-two-456">Event Two</a>
+<a href="https://www.howler.co.za/full-url-event?utm_campaign=Test&utm_medium=Web">Full URL Event</a>
 <a href="/categories/51?page=2">Load More</a>
 <a href="/about">About</a>
+<a href="/legal">Legal</a>
+<a href="/users/sign_in">Sign In</a>
+<a href="https://help.howler.co.za">Help</a>
 </body></html>
 """
 
 
 def test_parse_listing_extracts_event_links():
     links, next_page = parse_listing_page(LISTING_HTML, "https://www.howler.co.za")
-    assert len(links) >= 2
+    assert len(links) == 3
     assert "https://www.howler.co.za/event-one-123" in links
     assert "https://www.howler.co.za/event-two-456" in links
+    assert "https://www.howler.co.za/full-url-event" in links
+
+
+def test_parse_listing_excludes_non_event_links():
+    links, _ = parse_listing_page(LISTING_HTML, "https://www.howler.co.za")
+    urls_str = " ".join(links)
+    assert "legal" not in urls_str
+    assert "about" not in urls_str
+    assert "sign_in" not in urls_str
+    assert "help.howler" not in urls_str
 
 
 def test_parse_listing_detects_next_page():
@@ -142,3 +156,31 @@ def test_parse_event_detail_handles_single_offer_object():
 def test_parse_event_detail_handles_no_performers():
     data = parse_event_detail(MULTI_DAY_HTML)
     assert data["performers"] == []
+
+
+POSTAL_ADDRESS_HTML = """
+<html><head>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Event",
+  "name": "Postal Test",
+  "description": "Test",
+  "startDate": "2026-06-15T14:00:00+02:00",
+  "endDate": "2026-06-15T23:00:00+02:00",
+  "location": {
+    "@type": "Place",
+    "name": "Venue",
+    "address": {"@type": "PostalAddress", "streetAddress": "6 Aasvoel Street Meredale"}
+  },
+  "image": "img.jpg",
+  "offers": {"@type": "Offer", "price": "50", "priceCurrency": "ZAR"}
+}
+</script>
+</head><body></body></html>
+"""
+
+
+def test_parse_event_detail_handles_postal_address_object():
+    data = parse_event_detail(POSTAL_ADDRESS_HTML)
+    assert data["address"] == "6 Aasvoel Street Meredale"
