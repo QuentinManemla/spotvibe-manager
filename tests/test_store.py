@@ -29,30 +29,30 @@ def test_insert_event():
     assert db["Events"].count_documents({}) == 1
 
 
-def test_is_duplicate_by_name_and_date():
+def test_find_existing_event_by_name_and_date():
     store, db = _make_store()
     db["Events"].insert_one({
         "name": "Existing Event",
         "date": datetime(2026, 6, 15, 0, 0, 0, tzinfo=timezone.utc),
         "url": "https://other.com/event",
     })
-    assert store.is_duplicate("Existing Event", datetime(2026, 6, 15, 0, 0, 0, tzinfo=timezone.utc), "https://howler.co.za/new")
-    assert store.is_duplicate("  existing event  ", datetime(2026, 6, 15, 0, 0, 0, tzinfo=timezone.utc), "https://howler.co.za/new")
+    assert store.find_existing_event("Existing Event", datetime(2026, 6, 15, 0, 0, 0, tzinfo=timezone.utc), "https://howler.co.za/new") is not None
+    assert store.find_existing_event("  existing event  ", datetime(2026, 6, 15, 0, 0, 0, tzinfo=timezone.utc), "https://howler.co.za/new") is not None
 
 
-def test_is_duplicate_by_url():
+def test_find_existing_event_by_url():
     store, db = _make_store()
     db["Events"].insert_one({
         "name": "Some Event",
         "date": datetime(2026, 6, 15, 0, 0, 0, tzinfo=timezone.utc),
         "url": "https://www.howler.co.za/some-event",
     })
-    assert store.is_duplicate("Different Name", datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc), "https://www.howler.co.za/some-event")
+    assert store.find_existing_event("Different Name", datetime(2026, 1, 1, 0, 0, 0, tzinfo=timezone.utc), "https://www.howler.co.za/some-event") is not None
 
 
-def test_is_not_duplicate():
+def test_find_existing_event_returns_none():
     store, db = _make_store()
-    assert not store.is_duplicate("New Event", datetime(2026, 6, 15, 0, 0, 0, tzinfo=timezone.utc), "https://howler.co.za/new")
+    assert store.find_existing_event("New Event", datetime(2026, 6, 15, 0, 0, 0, tzinfo=timezone.utc), "https://howler.co.za/new") is None
 
 
 def test_flag_for_review():
@@ -66,15 +66,16 @@ def test_flag_for_review():
     assert reviews[0]["reason"] == "duplicate: name + date match"
 
 
-def test_get_existing_event_id():
+def test_find_existing_event_returns_full_doc():
     store, db = _make_store()
     inserted = db["Events"].insert_one({
         "name": "Existing",
         "date": datetime(2026, 6, 15, 0, 0, 0, tzinfo=timezone.utc),
         "url": "https://howler.co.za/existing",
     })
-    event_id = store.get_existing_event_id("existing", datetime(2026, 6, 15, 0, 0, 0, tzinfo=timezone.utc), "https://howler.co.za/other")
-    assert str(event_id) == str(inserted.inserted_id)
+    existing = store.find_existing_event("existing", datetime(2026, 6, 15, 0, 0, 0, tzinfo=timezone.utc), "https://howler.co.za/other")
+    assert existing is not None
+    assert str(existing["_id"]) == str(inserted.inserted_id)
 
 
 def test_create_run_record():

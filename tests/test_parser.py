@@ -91,6 +91,15 @@ def test_parse_event_detail_extracts_json_ld():
     assert data["description"] == "A great festival"
 
 
+def test_parse_event_detail_strips_html_from_description():
+    html = DETAIL_HTML.replace(
+        '"description": "A great festival"',
+        '"description": "<p>A <strong>great</strong> festival</p><br><p>Come join us!</p>"',
+    )
+    data = parse_event_detail(html)
+    assert data["description"] == "A great festival Come join us!"
+
+
 def test_parse_event_detail_extracts_dates():
     data = parse_event_detail(DETAIL_HTML)
     assert data["start_date"] == "2026-06-15T14:00:00+02:00"
@@ -119,6 +128,15 @@ def test_parse_event_detail_extracts_performers():
 
 def test_parse_event_detail_extracts_image():
     data = parse_event_detail(DETAIL_HTML)
+    assert data["image"] == "https://cdn.howler.co.za/poster.jpg"
+
+
+def test_parse_event_detail_extracts_image_from_list():
+    html = DETAIL_HTML.replace(
+        '"image": "https://cdn.howler.co.za/poster.jpg"',
+        '"image": ["https://cdn.howler.co.za/poster.jpg"]',
+    )
+    data = parse_event_detail(html)
     assert data["image"] == "https://cdn.howler.co.za/poster.jpg"
 
 

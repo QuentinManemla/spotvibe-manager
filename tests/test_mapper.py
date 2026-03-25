@@ -104,9 +104,14 @@ def test_maps_multi_day_dates():
     assert event["dates"][2] == datetime(2026, 7, 12, 0, 0, 0, tzinfo=timezone.utc)
 
 
-def test_maps_image_path():
+def test_maps_image_path_fallback_to_url():
     event = map_to_envibe_event(SAMPLE_PARSED, GEOCODE_RESULT, "https://howler.co.za/x")
     assert event["imgPath"] == "https://cdn.howler.co.za/poster.jpg"
+
+
+def test_maps_image_path_uses_uploaded_filename():
+    event = map_to_envibe_event(SAMPLE_PARSED, GEOCODE_RESULT, "https://howler.co.za/x", img_filename="aBcD3f5gHi.png")
+    assert event["imgPath"] == "aBcD3f5gHi.png"
 
 
 def test_maps_sold_out_from_availability():

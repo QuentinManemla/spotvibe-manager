@@ -4,12 +4,14 @@ import sys
 from pymongo import MongoClient
 from scraper.config import (
     MONGODB_CONNECTION_STRING, MONGODB_DATABASE_NAME, GOOGLE_MAPS_API_KEY,
-    HOWLER_BASE_URL, CATEGORIES,
+    HOWLER_BASE_URL, CATEGORIES, GCS_SERVICE_ACCOUNT_PATH, GCS_BUCKET_NAME,
+    ENABLE_IMAGE_UPLOAD,
 )
 from scraper.client import HowlerClient
 from scraper.geocoder import Geocoder
 from scraper.store import EventStore
 from scraper.pipeline import run_pipeline
+from scraper.uploader import ImageUploader
 
 logging.basicConfig(
     level=logging.INFO,
@@ -47,6 +49,16 @@ def main():
     geocoder = Geocoder(db=db, api_key=GOOGLE_MAPS_API_KEY)
     store = EventStore(db=db)
 
+    uploader = None
+    if not args.dry_run and ENABLE_IMAGE_UPLOAD:
+        try:
+            uploader = ImageUploader(GCS_SERVICE_ACCOUNT_PATH, GCS_BUCKET_NAME)
+            logger.info("GCS image uploader initialized")
+        except Exception as e:
+            logger.warning(f"GCS uploader init failed (images will be skipped): {e}")
+    elif not ENABLE_IMAGE_UPLOAD:
+        logger.info("Image upload disabled (ENABLE_IMAGE_UPLOAD=false)")
+
     if args.category == "all":
         categories_to_scrape = CATEGORIES.items()
     else:
@@ -65,6 +77,7 @@ def main():
             category_url=category_url,
             category_name=cat_name,
             dry_run=args.dry_run,
+            uploader=uploader,
         )
         total_inserted += result.inserted
         total_duplicates += result.duplicates

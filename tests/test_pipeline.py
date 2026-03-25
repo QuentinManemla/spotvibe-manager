@@ -20,9 +20,12 @@ def test_run_pipeline_returns_result():
     mock_geocoder.geocode.return_value = {"lat": -33.0, "lon": 18.0, "province": "Western Cape"}
 
     mock_store = MagicMock()
-    mock_store.is_duplicate.return_value = False
+    mock_store.find_existing_event.return_value = None
     mock_store.insert_event.return_value = "fake_id"
     mock_store.create_run_record.return_value = "run_id"
+
+    mock_uploader = MagicMock()
+    mock_uploader.upload_from_url.return_value = "aBcD3f5gHi.png"
 
     result = run_pipeline(
         client=mock_client,
@@ -31,6 +34,7 @@ def test_run_pipeline_returns_result():
         category_url="https://www.howler.co.za/categories/51",
         category_name="festivals",
         dry_run=False,
+        uploader=mock_uploader,
     )
 
     assert isinstance(result, ScrapeResult)
@@ -38,6 +42,9 @@ def test_run_pipeline_returns_result():
     assert result.inserted == 1
     assert result.duplicates == 0
     mock_store.insert_event.assert_called_once()
+    mock_uploader.upload_from_url.assert_called_once_with("https://img.jpg")
+    inserted_event = mock_store.insert_event.call_args[0][0]
+    assert inserted_event["imgPath"] == "aBcD3f5gHi.png"
 
 
 def test_run_pipeline_dry_run_does_not_insert():
@@ -58,6 +65,8 @@ def test_run_pipeline_dry_run_does_not_insert():
     mock_store = MagicMock()
     mock_store.create_run_record.return_value = "run_id"
 
+    mock_uploader = MagicMock()
+
     result = run_pipeline(
         client=mock_client,
         geocoder=mock_geocoder,
@@ -65,11 +74,13 @@ def test_run_pipeline_dry_run_does_not_insert():
         category_url="https://www.howler.co.za/categories/51",
         category_name="festivals",
         dry_run=True,
+        uploader=mock_uploader,
     )
 
     assert result.events_found == 1
     assert result.inserted == 0
     mock_store.insert_event.assert_not_called()
+    mock_uploader.upload_from_url.assert_not_called()
 
 
 def test_run_pipeline_flags_duplicates():
@@ -88,9 +99,11 @@ def test_run_pipeline_flags_duplicates():
     mock_geocoder.geocode.return_value = {"lat": 0, "lon": 0, "province": ""}
 
     mock_store = MagicMock()
-    mock_store.is_duplicate.return_value = True
-    mock_store.get_existing_event_id.return_value = "existing_123"
+    mock_store.find_existing_event.return_value = {"_id": "existing_123", "name": "E"}
     mock_store.create_run_record.return_value = "run_id"
+
+    mock_uploader = MagicMock()
+    mock_uploader.upload_from_url.return_value = "xYz123AbCd.png"
 
     result = run_pipeline(
         client=mock_client,
@@ -99,6 +112,7 @@ def test_run_pipeline_flags_duplicates():
         category_url="https://www.howler.co.za/categories/51",
         category_name="festivals",
         dry_run=False,
+        uploader=mock_uploader,
     )
 
     assert result.duplicates == 1

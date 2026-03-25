@@ -15,24 +15,18 @@ class EventStore:
         result = self.events.insert_one(event)
         return result.inserted_id
 
-    def is_duplicate(self, name: str, date: datetime, url: str) -> bool:
-        normalized_name = re.sub(r"\s+", " ", name.strip().lower())
-        if self.events.find_one({"url": url}):
-            return True
-        name_pattern = re.compile(f"^\\s*{re.escape(normalized_name)}\\s*$", re.IGNORECASE)
-        if self.events.find_one({"name": name_pattern, "date": date}):
-            return True
-        return False
-
-    def get_existing_event_id(self, name: str, date: datetime, url: str) -> ObjectId | None:
+    def find_existing_event(self, name: str, date: datetime, url: str) -> dict | None:
+        """Single query to find an existing event by URL or name+date.
+        Returns the full event document or None.
+        """
         normalized_name = re.sub(r"\s+", " ", name.strip().lower())
         existing = self.events.find_one({"url": url})
         if existing:
-            return existing["_id"]
+            return existing
         name_pattern = re.compile(f"^\\s*{re.escape(normalized_name)}\\s*$", re.IGNORECASE)
         existing = self.events.find_one({"name": name_pattern, "date": date})
         if existing:
-            return existing["_id"]
+            return existing
         return None
 
     def flag_for_review(self, howler_data: dict, existing_event_id: str, reason: str):
@@ -68,6 +62,27 @@ class EventStore:
 
     def get_pending_reviews(self) -> list[dict]:
         return list(self.reviews.find({"status": "pending"}))
+
+    def cleanup_stale_reviews(self) -> int:
+        """Remove pending reviews whose existing event no longer exists in the DB."""
+        pending = self.reviews.find({"status": "pending"})
+        stale_ids = []
+        for review in pending:
+            existing_id = review.get("existingEventId")
+            if not existing_id or existing_id == "None":
+                stale_ids.append(review["_id"])
+                continue
+            try:
+                if not self.events.find_one({"_id": ObjectId(existing_id)}):
+                    stale_ids.append(review["_id"])
+            except Exception:
+                stale_ids.append(review["_id"])
+        if stale_ids:
+            self.reviews.update_many(
+                {"_id": {"$in": stale_ids}},
+                {"$set": {"status": "stale", "resolvedAt": datetime.now(timezone.utc)}},
+            )
+        return len(stale_ids)
 
     def approve_review(self, review_id: ObjectId):
         review = self.reviews.find_one({"_id": review_id})

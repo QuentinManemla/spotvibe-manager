@@ -1,7 +1,15 @@
 import json
 import re
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 from urllib.parse import urljoin, urlparse
+
+
+def _clean_html(text: str) -> str:
+    """Strip HTML tags from text, preserving readable whitespace."""
+    if not text:
+        return ""
+    soup = BeautifulSoup(text, "lxml")
+    return re.sub(r"\s+", " ", soup.get_text(separator=" ")).strip()
 
 # Non-event paths to exclude (relative paths)
 _EXCLUDE_PATHS = {
@@ -118,12 +126,12 @@ def parse_event_detail(html: str) -> dict | None:
 
         return {
             "name": data.get("name", ""),
-            "description": data.get("description", ""),
+            "description": _clean_html(data.get("description", "")),
             "start_date": data.get("startDate", ""),
             "end_date": data.get("endDate", ""),
             "address": address,
             "venue_name": location.get("name", ""),
-            "image": data.get("image", ""),
+            "image": data.get("image", [""])[0] if isinstance(data.get("image"), list) else data.get("image", ""),
             "offers": offers,
             "performers": performers,
         }

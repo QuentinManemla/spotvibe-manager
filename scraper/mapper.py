@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from dateutil import parser as dateutil_parser
 
 
-def map_to_envibe_event(parsed: dict, geocode: dict, howler_url: str) -> dict:
+def map_to_envibe_event(parsed: dict, geocode: dict, howler_url: str, img_filename: str = "") -> dict:
     """Map parsed Howler JSON-LD data to an Envibe Event MongoDB document."""
     start_dt = dateutil_parser.isoparse(parsed["start_date"])
     end_dt = dateutil_parser.isoparse(parsed["end_date"]) if parsed.get("end_date") else start_dt
@@ -60,7 +60,7 @@ def map_to_envibe_event(parsed: dict, geocode: dict, howler_url: str) -> dict:
         "phoneNumber": "",
         "type": "main",
         "price": price,
-        "imgPath": parsed.get("image", ""),
+        "imgPath": img_filename if img_filename else parsed.get("image", ""),
         "province": geocode.get("province", ""),
         "url": howler_url,
         "lat": geocode.get("lat", 0.0),
