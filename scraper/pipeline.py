@@ -55,7 +55,12 @@ def process_single_event(
     uploader=None,
     stage_only: bool = False,
 ) -> dict:
-    """Process a single event URL. Returns a detail dict with status and metadata."""
+    """Process a single event URL. Returns a detail dict with status and metadata.
+
+    stage_only: skips duplicate check and DB insert; returns the full event_doc for
+        dashboard session state. Image upload still runs. Takes no effect when
+        dry_run=True (dry_run takes precedence and skips image upload too).
+    """
     try:
         detail_html = client.fetch_page(url)
     except Exception as e:
@@ -67,7 +72,6 @@ def process_single_event(
         logger.warning(f"  No JSON-LD found: {url}")
         return {"url": url, "status": "parse_failed"}
 
-    event_name = parsed.get("name", "Unknown")
     geocode_result = geocoder.geocode(parsed.get("address", ""))
 
     img_filename = ""
