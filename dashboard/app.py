@@ -45,16 +45,18 @@ if page == "Scrape":
 
     # --- Session state defaults ---
     _SCRAPE_DEFAULTS = {
-        "scrape_status": "idle",        # idle | running | paused | complete
-        "scrape_log": [],               # list of {"level": str, "message": str}
+        "scrape_status": "idle",        # idle | running | paused | reviewing | complete
+        "scrape_log": [],
         "scrape_counts": {"found": 0, "inserted": 0, "duplicates": 0, "failures": 0},
         "scrape_progress": 0.0,
         "scrape_status_text": "",
-        "scrape_event_urls": [],        # all discovered URLs (persisted for resume)
-        "scrape_current_index": 0,      # next URL index to process
-        "scrape_category": None,        # (cat_name, cat_id)
+        "scrape_event_urls": [],
+        "scrape_current_index": 0,
+        "scrape_category": None,
         "scrape_dry_run": False,
         "scrape_details": [],
+        "scrape_staged_events": [],     # list of fully-processed event dicts pending review
+        "scrape_staged_checked": {},    # url -> bool, checkbox state for each staged event
     }
     for key, default in _SCRAPE_DEFAULTS.items():
         if key not in st.session_state:
@@ -123,7 +125,7 @@ if page == "Scrape":
                 st.rerun()
 
     # --- Active states: unified layout for running / paused / complete ---
-    if status in ("running", "paused", "complete"):
+    if status in ("running", "paused", "complete", "reviewing"):
         cat_name = st.session_state.scrape_category[0]
         counts = st.session_state.scrape_counts
         total = counts["found"]
@@ -135,6 +137,8 @@ if page == "Scrape":
             st.subheader(f"{label}: {cat_name.title()}")
         elif status == "paused":
             st.subheader(f"Paused: {cat_name.title()} — {current_idx}/{total} processed")
+        elif status == "reviewing":
+            st.subheader(f"Review: {cat_name.title()} — {len(st.session_state.scrape_staged_events)} events ready")
         else:
             st.subheader(f"Complete: {cat_name.title()}")
 
@@ -151,7 +155,7 @@ if page == "Scrape":
         elif status == "paused":
             btn_cols[1].button("Resume", on_click=_request_resume, type="primary")
             btn_cols[2].button("Cancel", on_click=_request_cancel)
-        elif status == "complete":
+        elif status in ("complete", "reviewing"):
             btn_cols[1].button("Clear", on_click=_request_cancel)
 
         # Counters
@@ -245,12 +249,16 @@ if page == "Scrape":
             st.session_state.scrape_status_text = msg
 
             # Process this single event
-            detail = process_single_event(url, client, geocoder, store, dry_run, uploader_inst)
-            st.session_state.scrape_details.append(detail)
+            detail = process_single_event(url, client, geocoder, store, dry_run, uploader_inst, stage_only=not dry_run)
+            st.session_state.scrape_details.append({k: v for k, v in detail.items() if k != "event_doc"})
 
             # Update counters + log
             counts = st.session_state.scrape_counts
-            if detail["status"] == "inserted":
+            if detail["status"] == "staged":
+                st.session_state.scrape_staged_events.append(detail["event_doc"])
+                st.session_state.scrape_staged_checked[url] = True
+                _log("info", f"[{idx}/{total}] Staged: {detail.get('name', url)}")
+            elif detail["status"] == "inserted":
                 counts["inserted"] += 1
                 _log("success", f"[{idx}/{total}] Inserted: {detail.get('name', url)}")
             elif detail["status"] == "duplicate":
@@ -277,17 +285,15 @@ if page == "Scrape":
             st.session_state.scrape_current_index = i
 
         # All events processed
-        st.session_state.scrape_status = "complete"
         st.session_state.scrape_progress = 1.0
         st.session_state.scrape_status_text = "Complete!"
-        _log("success", "Scrape complete!")
-
-        if not dry_run:
-            run_id = store.create_run_record(cat_name)
-            store.update_run_record(
-                run_id, counts["found"], counts["inserted"],
-                counts["duplicates"], counts["failures"],
-            )
+        if dry_run or not st.session_state.scrape_staged_events:
+            st.session_state.scrape_status = "complete"
+            _log("success", "Dry run complete!" if dry_run else "Scrape complete — no events to stage.")
+        else:
+            staged_count = len(st.session_state.scrape_staged_events)
+            st.session_state.scrape_status = "reviewing"
+            _log("success", f"Processing complete — review {staged_count} staged events before inserting")
 
         st.rerun()
 
