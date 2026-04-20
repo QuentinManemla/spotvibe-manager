@@ -249,7 +249,7 @@ if page == "Scrape":
             inserted = 0
             duplicates = 0
             for event_doc in staged:
-                if not st.session_state.scrape_staged_checked.get(event_doc["url"], True):
+                if not st.session_state.scrape_staged_checked.get(event_doc["url"], False):
                     continue
                 existing = _store.find_existing_event(
                     event_doc["name"], event_doc["date"], event_doc["url"]
