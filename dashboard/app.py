@@ -249,7 +249,8 @@ if page == "Scrape":
             st.session_state.scrape_status_text = msg
 
             # Process this single event
-            detail = process_single_event(url, client, geocoder, store, dry_run, uploader_inst, stage_only=not dry_run)
+            use_staging = not dry_run
+            detail = process_single_event(url, client, geocoder, store, dry_run, uploader_inst, stage_only=use_staging)
             st.session_state.scrape_details.append({k: v for k, v in detail.items() if k != "event_doc"})
 
             # Update counters + log
@@ -257,6 +258,7 @@ if page == "Scrape":
             if detail["status"] == "staged":
                 st.session_state.scrape_staged_events.append(detail["event_doc"])
                 st.session_state.scrape_staged_checked[url] = True
+                counts["inserted"] += 1
                 _log("info", f"[{idx}/{total}] Staged: {detail.get('name', url)}")
             elif detail["status"] == "inserted":
                 counts["inserted"] += 1
@@ -275,7 +277,8 @@ if page == "Scrape":
 
             # Update live UI
             metric_found.metric("Found", counts["found"])
-            metric_inserted.metric("Inserted", counts["inserted"])
+            inserted_label = "Staged" if not st.session_state.scrape_dry_run else "Inserted"
+            metric_inserted.metric(inserted_label, counts["inserted"])
             metric_duplicates.metric("Duplicates", counts["duplicates"])
             metric_failures.metric("Failures", counts["failures"])
             _render_log_html(st.session_state.scrape_log, log_placeholder)
@@ -284,7 +287,7 @@ if page == "Scrape":
             i += 1
             st.session_state.scrape_current_index = i
 
-        # All events processed
+        # All events processed — run record is created in the confirm handler after user reviews
         st.session_state.scrape_progress = 1.0
         st.session_state.scrape_status_text = "Complete!"
         if dry_run or not st.session_state.scrape_staged_events:
