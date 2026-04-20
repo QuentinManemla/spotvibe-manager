@@ -53,6 +53,7 @@ def process_single_event(
     store: EventStore,
     dry_run: bool = False,
     uploader=None,
+    stage_only: bool = False,
 ) -> dict:
     """Process a single event URL. Returns a detail dict with status and metadata."""
     try:
@@ -78,6 +79,10 @@ def process_single_event(
     if dry_run:
         logger.info(f"  [DRY RUN] Would insert: {event_doc['name']} ({event_doc['date'].date()})")
         return {"url": url, "status": "dry_run", "name": event_doc["name"]}
+
+    if stage_only:
+        logger.info(f"  Staged: {event_doc['name']} ({event_doc['date'].date()})")
+        return {"url": url, "status": "staged", "name": event_doc["name"], "event_doc": event_doc}
 
     existing = store.find_existing_event(event_doc["name"], event_doc["date"], url)
     if existing:

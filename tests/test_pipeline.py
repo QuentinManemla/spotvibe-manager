@@ -119,3 +119,41 @@ def test_run_pipeline_flags_duplicates():
     assert result.inserted == 0
     mock_store.flag_for_review.assert_called_once()
     mock_store.insert_event.assert_not_called()
+
+
+def test_process_single_event_stage_only_does_not_insert():
+    from scraper.pipeline import process_single_event
+
+    mock_client = MagicMock()
+    mock_client.fetch_page.return_value = """<html><head><script type="application/ld+json">
+    {"@type": "Event", "name": "Staged Festival", "description": "Desc",
+     "startDate": "2026-06-15T14:00:00+02:00", "endDate": "2026-06-15T23:00:00+02:00",
+     "location": {"@type": "Place", "name": "Venue", "address": "123 St"},
+     "image": "https://img.jpg",
+     "offers": {"@type": "Offer", "price": "200.00", "priceCurrency": "ZAR"}}
+    </script></head><body></body></html>"""
+
+    mock_geocoder = MagicMock()
+    mock_geocoder.geocode.return_value = {"lat": -33.0, "lon": 18.0, "province": "Western Cape"}
+
+    mock_store = MagicMock()
+    mock_uploader = MagicMock()
+    mock_uploader.upload_from_url.return_value = "test123.png"
+
+    detail = process_single_event(
+        url="https://howler.co.za/events/staged-festival",
+        client=mock_client,
+        geocoder=mock_geocoder,
+        store=mock_store,
+        dry_run=False,
+        uploader=mock_uploader,
+        stage_only=True,
+    )
+
+    assert detail["status"] == "staged"
+    assert detail["name"] == "Staged Festival"
+    assert "event_doc" in detail
+    assert detail["event_doc"]["name"] == "Staged Festival"
+    mock_store.find_existing_event.assert_not_called()
+    mock_store.insert_event.assert_not_called()
+    mock_uploader.upload_from_url.assert_called_once()
