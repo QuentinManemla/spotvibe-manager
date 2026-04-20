@@ -229,6 +229,7 @@ if page == "Scrape":
         event_urls = st.session_state.scrape_event_urls
         total = len(event_urls)
         i = st.session_state.scrape_current_index
+        use_staging = not dry_run
 
         while i < total:
             # Check if pause was requested (on_click already set status to "paused")
@@ -249,7 +250,6 @@ if page == "Scrape":
             st.session_state.scrape_status_text = msg
 
             # Process this single event
-            use_staging = not dry_run
             detail = process_single_event(url, client, geocoder, store, dry_run, uploader_inst, stage_only=use_staging)
             st.session_state.scrape_details.append({k: v for k, v in detail.items() if k != "event_doc"})
 
