@@ -180,6 +180,104 @@ if page == "Scrape":
         if status == "complete":
             st.success("Scrape complete!")
 
+    # === VETTING SECTION ===
+    if status == "reviewing":
+        staged = st.session_state.scrape_staged_events
+        st.divider()
+        st.subheader(f"Review {len(staged)} events before inserting")
+        st.caption("All events are selected by default. Uncheck any you don't want added to the database.")
+
+        sel_col1, sel_col2, _ = st.columns([1, 1, 6])
+        if sel_col1.button("Select All"):
+            for e in staged:
+                st.session_state.scrape_staged_checked[e["url"]] = True
+            st.rerun()
+        if sel_col2.button("Deselect All"):
+            for e in staged:
+                st.session_state.scrape_staged_checked[e["url"]] = False
+            st.rerun()
+
+        st.divider()
+
+        for event_doc in staged:
+            event_url = event_doc["url"]
+            img_path = event_doc.get("imgPath", "")
+            img_url = (
+                f"https://storage.googleapis.com/{GCS_BUCKET_NAME}/images/{img_path}"
+                if img_path else None
+            )
+
+            col_check, col_img, col_info = st.columns([0.5, 1.5, 6])
+
+            with col_check:
+                new_val = st.checkbox(
+                    "",
+                    value=st.session_state.scrape_staged_checked.get(event_url, True),
+                    key=f"vet_{event_url}",
+                )
+                st.session_state.scrape_staged_checked[event_url] = new_val
+
+            with col_img:
+                if img_url:
+                    st.image(img_url, use_container_width=True)
+                else:
+                    st.markdown("*(no image)*")
+
+            with col_info:
+                date_val = event_doc.get("date")
+                date_str = date_val.strftime("%d %b %Y") if date_val else "Unknown date"
+                price = event_doc.get("price", 0)
+                price_str = f"R{price:.0f}+" if price else "Free"
+                st.markdown(f"**{event_doc.get('name', 'Unknown')}**")
+                st.caption(f"🗓 {date_str} · 📍 {event_doc.get('address', '')} · 🎟 {price_str}")
+                desc = event_doc.get("description", "")
+                if desc:
+                    st.caption(desc[:120] + ("..." if len(desc) > 120 else ""))
+
+            st.divider()
+
+        selected_count = sum(
+            1 for v in st.session_state.scrape_staged_checked.values() if v
+        )
+
+        if st.button(
+            f"Confirm & Insert {selected_count} of {len(staged)} events →",
+            type="primary",
+            disabled=selected_count == 0,
+        ):
+            _store = get_store()
+            inserted = 0
+            duplicates = 0
+            for event_doc in staged:
+                if not st.session_state.scrape_staged_checked.get(event_doc["url"], True):
+                    continue
+                existing = _store.find_existing_event(
+                    event_doc["name"], event_doc["date"], event_doc["url"]
+                )
+                if existing:
+                    _store.flag_for_review(
+                        event_doc, str(existing["_id"]),
+                        "duplicate: name + date or URL match"
+                    )
+                    duplicates += 1
+                else:
+                    _store.insert_event(event_doc)
+                    inserted += 1
+
+            counts = st.session_state.scrape_counts
+            counts["inserted"] = inserted
+            counts["duplicates"] = duplicates
+
+            run_id = _store.create_run_record(st.session_state.scrape_category[0])
+            _store.update_run_record(
+                run_id, counts["found"], inserted, duplicates, counts["failures"]
+            )
+
+            st.session_state.scrape_staged_events = []
+            st.session_state.scrape_staged_checked = {}
+            st.session_state.scrape_status = "complete"
+            st.rerun()
+
     # --- Execute: drive the event loop from session state ---
     if status == "running":
         cat_name, cat_id = st.session_state.scrape_category
