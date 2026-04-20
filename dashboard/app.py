@@ -199,7 +199,7 @@ if page == "Scrape":
 
         st.divider()
 
-        for event_doc in staged:
+        for idx, event_doc in enumerate(staged):
             event_url = event_doc["url"]
             img_path = event_doc.get("imgPath", "")
             img_url = (
@@ -213,7 +213,7 @@ if page == "Scrape":
                 new_val = st.checkbox(
                     "",
                     value=st.session_state.scrape_staged_checked.get(event_url, True),
-                    key=f"vet_{event_url}",
+                    key=f"vet_{idx}",
                 )
                 st.session_state.scrape_staged_checked[event_url] = new_val
 
