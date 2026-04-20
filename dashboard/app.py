@@ -266,7 +266,7 @@ if page == "Scrape":
 
             counts = st.session_state.scrape_counts
             counts["inserted"] = inserted
-            counts["duplicates"] = duplicates
+            counts["duplicates"] += duplicates
 
             run_id = _store.create_run_record(st.session_state.scrape_category[0])
             _store.update_run_record(
@@ -375,7 +375,7 @@ if page == "Scrape":
 
             # Update live UI
             metric_found.metric("Found", counts["found"])
-            inserted_label = "Staged" if not st.session_state.scrape_dry_run else "Inserted"
+            inserted_label = "Staged" if not st.session_state.scrape_dry_run else "Dry Run"
             metric_inserted.metric(inserted_label, counts["inserted"])
             metric_duplicates.metric("Duplicates", counts["duplicates"])
             metric_failures.metric("Failures", counts["failures"])
